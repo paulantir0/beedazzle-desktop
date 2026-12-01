@@ -38,9 +38,9 @@ def test_agent_roundtrip(tmp_path):
             preview = await call("preview_resource_edit", **params)
             edited = (await call("save_resource_copy", **params))["artifact"]
             assert edited["id"] == preview["sha256"]
-            assert not (await call("compare_artifacts", before_id=src["id"], after_id=edited["id"]))[
-                "identical"
-            ]
+            difference = await call("compare_artifacts", before_id=src["id"], after_id=edited["id"])
+            assert not difference["identical"]
+            assert difference["resource_change_count"] == 1
             assert (await client.call_tool("inspect_artifact", {"artifact_id": "/outside"})).is_error
             assert len(library.list()["items"]) == 2
 

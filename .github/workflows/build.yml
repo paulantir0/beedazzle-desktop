@@ -24,6 +24,9 @@ jobs:
         run: uv sync --locked --managed-python --python 3.11
       - name: Lint
         run: uv run --locked ruff check
+      - name: Install Linux window inspection tool
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y x11-utils
       - name: Test on Linux
         if: runner.os == 'Linux'
         run: xvfb-run -a uv run --locked pytest -q
