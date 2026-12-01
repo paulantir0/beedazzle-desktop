@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "beedazzle-desktop"
+version = "0.1.0"
+description = "A desktop workbench and local MCP server for inspecting binaries and editing application resources."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["mcp>=2.0,<3", "pefile>=2024.8.26", "pyelftools>=0.32,<1", "platformdirs>=4,<6"]
+
+[project.gui-scripts]
+beedazzle = "beedazzle.desktop:main"
+
+[project.scripts]
+beedazzle-mcp = "beedazzle.server:main"
+
+[project.urls]
+Repository = "https://github.com/paulantir0/beedazzle-desktop"
+Homepage = "https://beedazzle.app"
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "pyinstaller>=6.15,<7", "ruff>=0.12,<1"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/beedazzle"]
+
+[tool.ruff]
+line-length = 110

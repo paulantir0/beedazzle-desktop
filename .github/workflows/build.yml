@@ -1,0 +1,54 @@
+name: Test and build
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            platform: linux
+          - os: windows-2022
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: 0.13.9
+      - name: Set up Python
+        run: uv python install 3.11
+      - name: Install from lockfile
+        run: uv sync --locked --managed-python --python 3.11
+      - name: Lint
+        run: uv run --locked ruff check
+      - name: Test on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a uv run --locked pytest -q
+      - name: Test on Windows
+        if: runner.os == 'Windows'
+        run: uv run --locked pytest -q
+      - name: Bundle desktop and MCP server
+        run: uv run --locked pyinstaller --noconfirm packaging/beedazzle.spec
+      - name: Check and archive Linux bundle
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a uv run --locked python packaging/smoke.py dist/BeeDazzle/BeeDazzle
+          BEEDAZZLE_TEST_SERVER="$PWD/dist/BeeDazzle/beedazzle-mcp" uv run --locked pytest -q tests/test_mcp.py
+          tar -czf BeeDazzle-linux-x64.tar.gz -C dist BeeDazzle
+      - name: Check and archive Windows bundle
+        if: runner.os == 'Windows'
+        run: |
+          uv run --locked python packaging/smoke.py dist/BeeDazzle/BeeDazzle.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:BEEDAZZLE_TEST_SERVER = (Resolve-Path dist/BeeDazzle/beedazzle-mcp.exe).Path
+          uv run --locked pytest -q tests/test_mcp.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path dist/BeeDazzle -DestinationPath BeeDazzle-windows-x64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BeeDazzle-${{ matrix.platform }}-x64
+          path: BeeDazzle-${{ matrix.platform }}-x64.*
+          if-no-files-found: error

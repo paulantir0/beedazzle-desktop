@@ -1,0 +1,6 @@
+LANGUAGE 9, 1
+STRINGTABLE
+BEGIN
+    17, "Open notebook"
+    18, "Save observation"
+END
