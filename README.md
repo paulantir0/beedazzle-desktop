@@ -2,7 +2,7 @@
 
 Discover how compiled applications respond to input, change supported behaviors, and check the result with a local MCP agent. BeeDazzle Desktop is the Windows and Linux companion to [BeeDazzle](https://beedazzle.app). Open a file in the desktop app and your MCP client can work with the same snapshot, even after you close the window.
 
-![BeeDazzle Desktop inspecting the sections and dependencies of a Linux executable](docs/workbench.png)
+![BeeDazzle Desktop showing the remapped Folders History command in a copy of 7-Zip File Manager](docs/shortcuts.png)
 
 ## Download and try it
 

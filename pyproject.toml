@@ -9,7 +9,13 @@ description = "A desktop workbench and local MCP server for inspecting binaries 
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-dependencies = ["mcp>=2.0,<3", "pefile>=2024.8.26", "pyelftools>=0.32,<1", "platformdirs>=4,<6"]
+dependencies = [
+    "mcp>=2.0,<3",
+    "pefile>=2024.8.26",
+    "pyelftools>=0.32,<1",
+    "platformdirs>=4,<6",
+    "psutil>=7,<9 ; sys_platform == 'win32'",
+]
 
 [project.gui-scripts]
 beedazzle = "beedazzle.desktop:main"

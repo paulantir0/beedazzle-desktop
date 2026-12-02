@@ -51,6 +51,8 @@ def test_agent_roundtrip(tmp_path):
                 "menu_matched_bindings"
             ] == 2
             edit = {"artifact_id": binary["id"], "binding_id": dispatch["id"], "shortcut": "F8"}
+            conflict = await client.call_tool("preview_shortcut_remap", {**edit, "shortcut": "Ctrl+K"})
+            assert conflict.is_error and "already assigned" in conflict.content[0].text
             planned = await call("preview_shortcut_remap", **edit)
             actual = await call("save_shortcut_copy", **edit)
             assert actual["artifact"]["id"] == planned["sha256"]

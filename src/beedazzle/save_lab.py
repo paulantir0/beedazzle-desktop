@@ -142,9 +142,19 @@ def collect(archive, cases, replay=None):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         ) as proc:
+            children = set()
+            if sys.platform == "win32":
+                import psutil
+
+                editor_process = psutil.Process(proc.pid)
             try:
                 deadline = time.monotonic() + 85
                 while not (trial / "done").exists():
+                    if sys.platform == "win32" and proc.poll() is None:
+                        try:
+                            children.update(editor_process.children(recursive=True))
+                        except psutil.NoSuchProcess:
+                            pass
                     if (trial / "error").exists():
                         raise RuntimeError(
                             "The editor reported a failure: " + (trial / "error").read_text()[-700:]
@@ -167,6 +177,17 @@ def collect(archive, cases, replay=None):
                     except subprocess.TimeoutExpired:
                         proc.kill()
                         proc.wait()
+                if sys.platform == "win32":
+                    # The vendor crash reporter can outlive its parent and keep the portable folder locked.
+                    # Only dispose descendants from this trial's extracted installation.
+                    _, live = psutil.wait_procs(children, timeout=1)
+                    for child in live:
+                        try:
+                            if Path(child.exe()).parent.samefile(exe.parent):
+                                child.terminate()
+                        except (psutil.NoSuchProcess, FileNotFoundError):
+                            pass
+                    psutil.wait_procs(live, timeout=4)
 
 
 def experiment(library, trim, newline, samples=()):
