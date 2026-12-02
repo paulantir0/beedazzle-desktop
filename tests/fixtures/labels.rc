@@ -4,3 +4,18 @@ BEGIN
     17, "Open notebook"
     18, "Save observation"
 END
+
+101 MENU
+BEGIN
+    POPUP "&Notebook"
+    BEGIN
+        MENUITEM "&Record sighting\tF6", 4001
+        MENUITEM "&Archive\tCtrl+K", 4002
+    END
+END
+
+102 ACCELERATORS
+BEGIN
+    0x75, 4001, VIRTKEY
+    "K", 4002, VIRTKEY, CONTROL
+END

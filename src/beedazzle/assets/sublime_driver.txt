@@ -1,0 +1,55 @@
+"""Fixed in-editor test driver. Requests contain only project settings and plain text."""
+import json
+import traceback
+from pathlib import Path
+
+import sublime
+
+case = None
+view = None
+
+
+def step():
+    global case, view
+    try:
+        root = Path(sublime.packages_path()).resolve().parent / "BeeDazzleTrial"
+        if not (root / "plan.json").is_file():
+            return
+        plan = json.loads((root / "plan.json").read_text(encoding="utf-8"))
+        window = sublime.active_window()
+        if window is None:
+            sublime.set_timeout(step, 100)
+            return
+        if case is None:
+            case = 0
+        if view is not None:
+            if view.is_dirty() or not Path(view.file_name()).is_file():
+                sublime.set_timeout(step, 50)
+                return
+            view.close()
+            view = None
+            case += 1
+        if case == len(plan["cases"]):
+            (root / "done").write_text(sublime.version())
+            sublime.run_command("exit")
+            return
+        spec = plan["cases"][case]
+        if plan["replay"]:
+            if not window.project_file_name() or Path(window.project_file_name()).resolve() != root / "verified.sublime-project":
+                sublime.set_timeout(step, 80)
+                return
+        else:
+            window.set_project_data(spec["project"])
+        view = window.new_file()
+        view.set_syntax_file("Packages/Text/Plain text.tmLanguage")
+        view.retarget(str(root / ("%03d.txt" % case)))
+        view.run_command("insert", {"characters": spec["input"]})
+        view.run_command("save")
+        sublime.set_timeout(step, 80)
+    except Exception:
+        (root / "error").write_text(traceback.format_exc(), encoding="utf-8")
+        sublime.run_command("exit")
+
+
+def plugin_loaded():
+    sublime.set_timeout(step, 250)

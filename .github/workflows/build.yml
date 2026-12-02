@@ -27,19 +27,24 @@ jobs:
       - name: Install Linux window inspection tool
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y x11-utils
+      - name: Fetch pinned vendor editor for integration tests
+        shell: bash
+        run: uv run --locked python packaging/test_runtime.py
       - name: Test on Linux
         if: runner.os == 'Linux'
         run: xvfb-run -a uv run --locked pytest -q
       - name: Test on Windows
         if: runner.os == 'Windows'
-        run: uv run --locked pytest -q
+        run: |
+          $env:BEEDAZZLE_7ZIP_PATH = Join-Path $env:ProgramFiles "7-Zip/7zFM.exe"
+          uv run --locked pytest -q -s
       - name: Bundle desktop and MCP server
         run: uv run --locked pyinstaller --noconfirm packaging/beedazzle.spec
       - name: Check and archive Linux bundle
         if: runner.os == 'Linux'
         run: |
           xvfb-run -a uv run --locked python packaging/smoke.py dist/BeeDazzle/BeeDazzle
-          BEEDAZZLE_TEST_SERVER="$PWD/dist/BeeDazzle/beedazzle-mcp" uv run --locked pytest -q tests/test_mcp.py
+          BEEDAZZLE_TEST_SERVER="$PWD/dist/BeeDazzle/beedazzle-mcp" xvfb-run -a uv run --locked pytest -q -s tests/test_mcp.py
           tar -czf BeeDazzle-linux-x64.tar.gz -C dist BeeDazzle
       - name: Check and archive Windows bundle
         if: runner.os == 'Windows'

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "beedazzle-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "A desktop workbench and local MCP server for inspecting binaries and editing application resources."
 readme = "README.md"
 requires-python = ">=3.11"

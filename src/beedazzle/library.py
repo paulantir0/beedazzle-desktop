@@ -7,6 +7,7 @@ from pathlib import Path
 
 from platformdirs import user_data_path
 
+from . import shortcuts
 from .analysis import Artifact
 from .catalog import demo
 
@@ -92,11 +93,19 @@ class Library:
     def artifact(self, artifact_id):
         return Artifact(self.get(artifact_id)["data"])
 
-    def change(self, artifact_id, resource_id, value, *, save):
+    def change(self, artifact_id, resource_id, value, *, save, binding=False):
         source = self.get(artifact_id)
         image = Artifact(source["data"])
-        proposed = image.edit(resource_id, value)
-        old = next(r["value"] for r in image.resources() if r["id"] == resource_id)
+        if binding:
+            entry = next((r for r in image.bindings() if r["id"] == resource_id), None)
+            if entry is None:
+                raise ValueError("No such keyboard binding in this snapshot.")
+            proposed = shortcuts.remap(image.native, resource_id, value)
+            old = entry["value"]
+            value = shortcuts.chord(*shortcuts.parse_chord(value))
+        else:
+            proposed = image.edit(resource_id, value)
+            old = next(r["value"] for r in image.resources() if r["id"] == resource_id)
         result = {
             "source": artifact_id,
             "resource_id": resource_id,
@@ -105,6 +114,10 @@ class Library:
             "sha256": hashlib.sha256(proposed).hexdigest(),
             "size_delta": len(proposed) - source["size"],
         }
+        if binding:
+            result.update(
+                command_id=entry["command_id"], menu_paths=entry["menu_paths"], table=entry["table"]
+            )
         if image.native and image.native.detail.get("certificate_table"):
             result["signature_notice"] = "Editing this image invalidates its existing Authenticode signature."
         if save:

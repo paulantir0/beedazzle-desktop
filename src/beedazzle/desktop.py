@@ -9,7 +9,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
+from . import save_lab
 from .analysis import compare, page
+from .evidence import explain
 from .library import Library
 
 PAPER, CARD, INK = "#f5f3ec", "#fffef9", "#22231f"
@@ -145,6 +147,7 @@ class Desktop:
         self.files.bind("<<ListboxSelect>>", self._choose)
         self.library_nav = tk.Frame(rail, bg=RAIL)
         self.library_nav.pack(fill="x", padx=16)
+        button(rail, "Save behavior lab", self.lab_dialog, GOLD).pack(fill="x", padx=16, pady=(8, 0))
         button(rail, "Connect an agent", self.connection, "#373932", "#f6f5ea").pack(
             fill="x", padx=16, pady=16
         )
@@ -164,17 +167,17 @@ class Desktop:
         self.pool.shutdown(wait=False, cancel_futures=True)
         self.root.destroy()
 
-    def run(self, task, then, status, *, guarded=False):
+    def run(self, task, then, status, *, guarded=False, failed=None):
         generation = self.generation
         self.status.set(status)
         future = self.pool.submit(task)
         future.add_done_callback(
-            lambda result: self.queue.put((result, then, generation if guarded else None))
+            lambda result: self.queue.put((result, then, generation if guarded else None, failed))
         )
 
     def _pump(self):
         while not self.queue.empty():
-            result, then, generation = self.queue.get()
+            result, then, generation, failed = self.queue.get()
             if generation is not None and generation != self.generation:
                 continue
             try:
@@ -182,6 +185,8 @@ class Desktop:
                 self.status.set("Local workspace")
                 then(value)
             except Exception as error:  # noqa: BLE001 - present worker failures in the UI
+                if failed:
+                    failed()
                 self.status.set("Operation could not be completed")
                 messagebox.showerror("BeeDazzle Desktop", str(error), parent=self.root)
         self.root.after(75, self._pump)
@@ -289,7 +294,10 @@ class Desktop:
         ).pack(fill="x")
         tabs = tk.Frame(self.main, bg=PAPER)
         tabs.pack(fill="x", pady=(18, 0))
-        for name in ("Overview", "Symbols", "Strings", "Resources"):
+        views = ["Overview", "Symbols", "Strings", "Resources"]
+        if self.active["format"] == "PE":
+            views.append("Shortcuts")
+        for name in views:
             button(tabs, name, lambda n=name: self.show_tab(n), GOLD if self.tab == name else PAPER).pack(
                 side="left"
             )
@@ -322,6 +330,17 @@ class Desktop:
             block.pack(side="left", padx=(0, 26))
             label(block, caption, 8, MUTED, mono=True).pack(anchor="w")
             label(block, value, 14, bold=True).pack(anchor="w")
+        if self.image.native:
+            image = self.image
+            button(
+                meta,
+                "Behavior evidence…",
+                lambda: self.run(
+                    lambda: explain(image),
+                    lambda report: self.text_dialog("Behavior evidence", json.dumps(report, indent=2)),
+                    "Reading imported APIs…",
+                ),
+            ).pack(side="right")
         if data["details"]:
             info = "   ·   ".join(f"{k.replace('_', ' ')}  {v}" for k, v in data["details"].items())
             label(self.body, info, 9, MUTED).pack(fill="x", pady=(10, 0))
@@ -383,15 +402,18 @@ class Desktop:
         self.next.pack(side="left", padx=3)
         self.count = label(bottom, "", 9, MUTED)
         self.count.pack(side="left", padx=4)
-        if tab == "Resources":
-            button(bottom, "Edit resource…", self.edit_dialog, GOLD).pack(side="right")
+        if tab in ("Resources", "Shortcuts"):
+            button(
+                bottom, "Remap shortcut…" if tab == "Shortcuts" else "Edit resource…", self.edit_dialog, GOLD
+            ).pack(side="right")
         columns = {
             "Resources": ("Kind", "Resource", "Current value"),
+            "Shortcuts": ("Command ID", "Menu / command", "Current shortcut"),
             "Symbols": ("Kind", "Name", "Library / table"),
             "Strings": ("File offset", "Length", "Text"),
         }
         self.tree = self.table(self.body, columns[tab])
-        if tab == "Resources":
+        if tab in ("Shortcuts", "Resources"):
             self.tree.bind("<Double-1>", lambda _: self.edit_dialog())
         self.search(0)
 
@@ -406,7 +428,9 @@ class Desktop:
 
         def work():
             rows = (
-                image.resources()
+                image.bindings()
+                if tab == "Shortcuts"
+                else image.resources()
                 if tab == "Resources"
                 else image.symbols()
                 if tab == "Symbols"
@@ -419,6 +443,8 @@ class Desktop:
             for i, row in enumerate(self.rows):
                 if tab == "Strings":
                     values = (f"0x{row['offset']:08x}", row["length"], row["text"])
+                elif tab == "Shortcuts":
+                    values = (row["command_id"], row["label"], row["value"])
                 elif tab == "Symbols":
                     values = (row["kind"], row["name"], row["library"])
                 else:
@@ -438,9 +464,10 @@ class Desktop:
             messagebox.showinfo("Edit resource", "Select a resource in the table.", parent=self.root)
             return
         item = self.rows[int(selection[0])]
-        value = simpledialog.askstring(
-            "Edit resource", item["label"], initialvalue=item["value"], parent=self.root
-        )
+        binding = self.tab == "Shortcuts"
+        title = "Remap shortcut" if binding else "Edit resource"
+        prompt = item["label"] + (" · e.g. Ctrl+Shift+N or F8" if binding else "")
+        value = simpledialog.askstring(title, prompt, initialvalue=item["value"], parent=self.root)
         if value is None:
             return
         source = self.active["id"]
@@ -453,14 +480,108 @@ class Desktop:
                 detail += "\n\n" + change["signature_notice"]
             if messagebox.askokcancel("Save edited copy?", detail, parent=self.root):
                 self.run(
-                    lambda: self.library.change(source, item["id"], value, save=True),
+                    lambda: self.library.change(source, item["id"], value, save=True, binding=binding),
                     lambda result: self.imported(result["artifact"]),
                     "Saving copy…",
                 )
 
         self.run(
-            lambda: self.library.change(source, item["id"], value, save=False), preview, "Previewing change…"
+            lambda: self.library.change(source, item["id"], value, save=False, binding=binding),
+            preview,
+            "Previewing change…",
         )
+
+    def lab_dialog(self):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Save behavior lab")
+        dialog.transient(self.root)
+        dialog.configure(bg=PAPER, padx=20, pady=18)
+        label(dialog, "Sublime Text save behavior", 16, bold=True).pack(fill="x")
+        label(
+            dialog,
+            "Compare real file saves, then reopen the project in a fresh editor to verify it.",
+            10,
+            MUTED,
+            wraplength=440,
+            justify="left",
+        ).pack(fill="x", pady=(5, 12))
+        trim = tk.BooleanVar(dialog, True)
+        newline = tk.BooleanVar(dialog, True)
+        for name, value in (("Trim trailing spaces and tabs", trim), ("Ensure a final newline", newline)):
+            tk.Checkbutton(
+                dialog, text=name, variable=value, bg=PAPER, fg=INK, font=(SANS, 11), anchor="w"
+            ).pack(fill="x")
+        detail = label(dialog, "", 10, MUTED, wraplength=440, justify="left")
+        detail.pack(fill="x", pady=12)
+        actions = tk.Frame(dialog, bg=PAPER)
+        actions.pack(fill="x")
+
+        def ready(_=None):
+            self._refresh()
+            if not dialog.winfo_exists():
+                return
+            available = save_lab.status(self.library)["ready"]
+            detail.configure(
+                text="Test editor ready · build " + save_lab.BUILD
+                if available
+                else "Get the portable editor from Sublime HQ to run the experiment. BeeDazzle opens it in a temporary profile."
+            )
+            fetch.configure(state="disabled" if available else "normal")
+            run.configure(state="normal" if available else "disabled")
+
+        def done(result):
+            self._refresh()
+            if not dialog.winfo_exists():
+                return
+            dialog.destroy()
+            if result.get("project"):
+                self.imported(result["project"])
+            report = result["report"]
+            verdict = (
+                "Verified in a fresh editor" if report["verified"] else "Requested output was not reproduced"
+            )
+            lines = [
+                verdict,
+                f"{report['saves_observed']} saves observed",
+                "Matching default rules: " + ", ".join(report["default_rules_matching_observations"]),
+                "",
+            ]
+            for i, text in enumerate(report["inputs"]):
+                lines += [
+                    f"Input     {text!r}",
+                    f"Default   {report['outputs']['defaults'][i]!r}",
+                    f"Project   {report['outputs']['replay'][i]!r}",
+                    "",
+                ]
+            if report["verified"]:
+                lines.append(
+                    "Export the selected .sublime-project into your project folder and open it in Sublime Text."
+                )
+            self.text_dialog("Save behavior results", "\n".join(lines))
+
+        def measure():
+            t, n = trim.get(), newline.get()
+            run.configure(state="disabled")
+            detail.configure(text="Running the installed editor and reading the saved files…")
+            self.run(
+                lambda: save_lab.experiment(self.library, t, n),
+                done,
+                "Measuring editor behavior…",
+                failed=ready,
+            )
+
+        def install():
+            fetch.configure(state="disabled")
+            self.run(
+                lambda: save_lab.setup(self.library), ready, "Downloading verified editor…", failed=ready
+            )
+
+        fetch = button(actions, "Get test editor", install)
+        fetch.pack(side="left")
+        run = button(actions, "Run experiment", measure, GOLD)
+        run.pack(side="right")
+        ready()
+        return dialog
 
     def export(self):
         record = self.active

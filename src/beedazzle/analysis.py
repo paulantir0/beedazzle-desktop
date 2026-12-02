@@ -1,7 +1,8 @@
 import hashlib
 import re
-from itertools import islice
+from itertools import chain, islice
 
+from . import shortcuts
 from .catalog import MAGICS, Catalog, display_text
 from .native import LinuxImage, WindowsImage
 
@@ -63,6 +64,10 @@ class Artifact:
         cat.messages[index] = (key, value.encode(cat.encoding))
         return cat.render()
 
+    def bindings(self):
+        if isinstance(self.native, WindowsImage):
+            yield from shortcuts.bindings(self.native)
+
     def strings(self, encoding):
         if encoding not in ("ascii", "utf-16le"):
             raise ValueError("Choose ascii or utf-16le.")
@@ -108,7 +113,7 @@ def compare(left, right):
 
     def text_map(image):
         result = {}
-        for item in image.resources():
+        for item in chain(image.resources(), image.bindings()):
             identity = item["id"]
             if image.catalog:
                 index = int(identity.split("/")[1])

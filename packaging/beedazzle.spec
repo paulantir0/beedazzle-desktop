@@ -7,7 +7,7 @@ from PyInstaller.utils.hooks import copy_metadata
 
 package = Path(SPECPATH)
 root = package.parent
-notices = [(str(root / "LICENSE"), "licenses/BeeDazzle"),
+notices = [(str(root / "src/beedazzle/assets/sublime_driver.txt"), "beedazzle/assets"),(str(root / "LICENSE"), "licenses/BeeDazzle"),
            (str(package / "notices" / "*.txt"), "licenses/Tcl-Tk")]
 for directory in (Path(sysconfig.get_path("stdlib")), Path(sys.base_prefix)):
     license_file = directory / "LICENSE.txt"
