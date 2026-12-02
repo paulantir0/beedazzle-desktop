@@ -64,10 +64,11 @@ def test_agent_roundtrip(tmp_path):
                     "test_save_behavior",
                     trim_trailing_spaces=True,
                     ensure_final_newline=True,
-                    samples=["one\t \nβ  "],
+                    samples=["  \n\t\n", "one\t \nβ  "],
                 )
                 report = observed["report"]
-                assert report["verified"] and report["saves_observed"] == 24
+                assert report["verified"] and report["saves_observed"] == 30
+                assert report["outputs"]["defaults"][-2] == "  \n\t\n"
                 assert report["outputs"]["replay"][-1] == "one\nβ\n"
                 assert report["default_rules_matching_observations"] == ["preserve"]
                 assert report["runtime_sha256"] == save_lab.runtime()["sha256"]

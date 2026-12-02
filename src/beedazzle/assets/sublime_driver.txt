@@ -4,6 +4,12 @@ import traceback
 from pathlib import Path
 
 import sublime
+import sublime_plugin
+
+
+class BeedazzleFillBufferCommand(sublime_plugin.TextCommand):
+    def run(self, edit, text):
+        self.view.replace(edit, sublime.Region(0, self.view.size()), text)
 
 case = None
 view = None
@@ -16,7 +22,12 @@ def step():
         if not (root / "plan.json").is_file():
             return
         plan = json.loads((root / "plan.json").read_text(encoding="utf-8"))
-        window = sublime.active_window()
+        if plan["replay"]:
+            requested = (root / "verified.sublime-project").resolve()
+            window = next((w for w in sublime.windows() if w.project_file_name()
+                           and Path(w.project_file_name()).resolve() == requested), None)
+        else:
+            window = sublime.active_window()
         if window is None:
             sublime.set_timeout(step, 100)
             return
@@ -34,16 +45,14 @@ def step():
             sublime.run_command("exit")
             return
         spec = plan["cases"][case]
-        if plan["replay"]:
-            if not window.project_file_name() or Path(window.project_file_name()).resolve() != root / "verified.sublime-project":
-                sublime.set_timeout(step, 80)
-                return
-        else:
+        if not plan["replay"]:
             window.set_project_data(spec["project"])
         view = window.new_file()
         view.set_syntax_file("Packages/Text/Plain text.tmLanguage")
         view.retarget(str(root / ("%03d.txt" % case)))
-        view.run_command("insert", {"characters": spec["input"]})
+        view.run_command("beedazzle_fill_buffer", {"text": spec["input"]})
+        if view.substr(sublime.Region(0, view.size())) != spec["input"]:
+            raise ValueError("The buffer does not match the requested test input.")
         view.run_command("save")
         sublime.set_timeout(step, 80)
     except Exception:

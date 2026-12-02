@@ -123,7 +123,7 @@ def collect(archive, cases, replay=None):
         if replay is not None:
             project_file = trial / "verified.sublime-project"
             project_file.write_bytes(replay)
-            args.append(str(project_file))
+            args.extend(["--project", str(project_file)])
         (trial / "plan.json").write_text(
             json.dumps({"cases": cases, "replay": replay is not None}), encoding="utf-8"
         )
@@ -160,8 +160,11 @@ def collect(archive, cases, replay=None):
                             "The editor reported a failure: " + (trial / "error").read_text()[-700:]
                         )
                     if proc.poll() is not None or time.monotonic() > deadline:
-                        raise RuntimeError(
-                            "Sublime Text did not finish the trial. Check the graphical session."
+                        phase = "project replay" if replay else "settings experiment"
+                        count = len(list(trial.glob("[0-9][0-9][0-9].txt")))
+                        raise ValueError(
+                            f"Sublime Text stopped during the {phase} after {count}/{len(cases)} saves. "
+                            "Check that the graphical session is available."
                         )
                     time.sleep(0.1)
                 if (trial / "done").read_text() != BUILD:
